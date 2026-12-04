@@ -23,4 +23,5 @@
   <var name="nwfa" standard_name="mass_number_concentration_of_hygroscopic_aerosols"                units="kg-1" type="real" kind="kind_phys" allocatable="yes" dimensions="(horizontal_dimension,vertical_layer_dimension)" water_species="no"/>
   <var name="nifa" standard_name="mass_number_concentration_of_nonhygroscopic_ice_nucleating_aerosols" units="kg-1" type="real" kind="kind_phys" allocatable="yes" dimensions="(horizontal_dimension,vertical_layer_dimension)" water_species="no"/>
   <var name="o3mr" standard_name="ozone_mixing_ratio"                                  units="kg kg-1" type="real" kind="kind_phys" allocatable="yes" dimensions="(horizontal_dimension,vertical_layer_dimension)" water_species="no"/>
+  <var name="sgs_tke" standard_name="turbulent_kinetic_energy"                         units="m2 s-2"  type="real" kind="kind_phys" allocatable="yes" dimensions="(horizontal_dimension,vertical_layer_dimension)" water_species="no"/>
 </constituents>

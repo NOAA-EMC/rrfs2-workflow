@@ -211,6 +211,13 @@ if [[ ! -s "graphinfo/${MESH_NAME}.graph.info.part.${NTASKS}" ]]; then
   echo "FATAL ERROR: graphinfo/${MESH_NAME}.graph.info.part.${NTASKS} not found; NODES_FCST must match an available partition"
   err_exit
 fi
+# NUOPC field dictionary, read by the UFS driver at startup
+fd_ufs=${UFS_FD_YAML:-${HOMErrfs}/sorc/ufs-weather-model/tests/parm/fd_ufs.yaml}
+if [[ ! -s "${fd_ufs}" ]]; then
+  echo "FATAL ERROR: NUOPC field dictionary ${fd_ufs} not found"
+  err_exit
+fi
+${cpreq} "${fd_ufs}" fd_ufs.yaml
 # advected constituents
 ${cpreq} "${UFS_CONSTITUENTS_XML:-${PARMrrfs}/ufs_mpas/constituents.xml}" constituents.xml
 # optional stream_list files (a missing file means "write every available field")
