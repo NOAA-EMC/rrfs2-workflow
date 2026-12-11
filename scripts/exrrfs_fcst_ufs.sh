@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC1091,SC2153,SC2154,SC2034
 #
-# Run a cold-start forecast with the UFS Weather Model using the MPAS dynamical core
-# and CCPP physics (UFS-MPAS, APP=ATMMPAS). Selected with FCST_MODEL=ufs_mpas.
+# Run a forecast with the UFS Weather Model using the MPAS dynamical core and CCPP
+# physics (UFS-MPAS, APP=ATMMPAS). Selected with FCST_MODEL=ufs_mpas.
 #
-# Inputs are the same ones the MPAS forecast uses (init.nc and lbc.*.nc produced by
-# init_atmosphere_model.x in the ic/lbc tasks), adapted to what UFSATM expects:
-#   - mesh + state + surface fields are read from ONE file (ic_filename), so the mesh
-#     fields kept in ${MESH_NAME}.invariant.nc are appended to a copy of init.nc
+# Inputs are the same ones the MPAS forecast uses (init.nc or mpasout.nc from prep_ic, and
+# lbc.*.nc), adapted to what UFSATM expects:
+#   - cold start (init.nc from prep_ic): mesh + state + surface fields are read from ONE file
+#     (ic_filename), so the mesh fields kept in ${MESH_NAME}.invariant.nc are appended to a
+#     copy of init.nc
+#   - warm start (mpasout.nc from prep_ic, DO_CYC=true): ic_filename is a copy of mpasout.nc
+#     with the invariant (mesh + static surface) fields appended, and atmos_model_nml sets
+#     warm_start=.true. so UFSATM also reads mpasout.nc as the cycled state and initializes
+#     the CCPP physics as a restart
+#   - mpasout.*.nc (da_state stream) is written at the MPASOUT_TIMELEVELS/MPASOUT_INTERVAL
+#     hours (via model_configure:mpasout_fh) for the next cycle, and save_for_next copies it
 #   - lateral boundaries come from atmos_model_nml:lbc_filename: by default ONE multi-record
 #     file made by concatenating the hourly lbc.*.nc files along Time; with
 #     UFS_LBC_FILE_LIST=true the list of hourly files itself (needs a UFSATM whose
@@ -85,18 +92,37 @@ if (( fcst_len_hrs_thiscyc < 1 )); then
 fi
 #
 # ----------------------------------------------------------------------------------------
-# initial conditions: init.nc + invariant mesh fields -> ic.nc
+# initial conditions
+#   cold start: init.nc   + invariant mesh fields -> ic.nc
+#   warm start: mpasout.nc + invariant mesh/static fields -> ic.nc, and mpasout.nc itself is
+#               read as the warm-start state (atmos_model_nml:warm_start)
 # ----------------------------------------------------------------------------------------
-if [[ ! -r "${UMBRELLA_PREP_IC_DATA}/init.nc" ]]; then
-  echo "FATAL ERROR: ${UMBRELLA_PREP_IC_DATA}/init.nc not found."
-  echo "FATAL ERROR: FCST_MODEL=ufs_mpas only supports cold starts (UFS-MPAS cannot read mpasout/restart files yet)."
+if [[ -r "${UMBRELLA_PREP_IC_DATA}/init.nc" ]]; then
+  START_TYPE=cold
+  ic_source=${UMBRELLA_PREP_IC_DATA}/init.nc
+  warm_start=.false.
+elif [[ -r "${UMBRELLA_PREP_IC_DATA}/mpasout.nc" ]]; then
+  START_TYPE=warm
+  ic_source=${UMBRELLA_PREP_IC_DATA}/mpasout.nc
+  warm_start=.true.
+else
+  echo "FATAL ERROR: neither init.nc nor mpasout.nc found in ${UMBRELLA_PREP_IC_DATA}"
   err_exit
+fi
+echo "this cycle is a ${START_TYPE} start from ${ic_source}"
+warm_start_filename=mpasout.nc
+if [[ "${START_TYPE}" == "warm" ]]; then
+  ln -snf "${ic_source}" "${warm_start_filename}"
 fi
 zeta_levels=${EXPDIR}/config/ZETA_LEVELS.txt
 nlevel=$(wc -l < "${zeta_levels}")
 invariant=${FIXrrfs}/${MESH_NAME}/${MESH_NAME}.invariant.nc_L${nlevel}_${prefix}
 ic_filename=ic.nc
-cp -L "${UMBRELLA_PREP_IC_DATA}/init.nc" "${ic_filename}" || err_exit
+cp -L "${ic_source}" "${ic_filename}" || err_exit
+if [[ "${START_TYPE}" == "warm" ]] && [[ ! -r "${invariant}" ]]; then
+  echo "FATAL ERROR: ${invariant} is needed for a warm start (mesh and static surface fields)"
+  err_exit
+fi
 
 list_vars() { # list the variable names of a netCDF file, one per line
   ncdump -h "$1" | sed -n '/^variables:/,/^\(\/\/ global\|data:\)/p' | \
@@ -225,7 +251,7 @@ stream_list_history=none
 stream_list_diag=none
 stream_list_restart=none
 if [[ -n "${UFS_STREAM_LIST_DIR}" ]]; then
-  for s in output diag_phys restart; do
+  for s in output diag_phys restart da_state; do
     if [[ -s "${UFS_STREAM_LIST_DIR}/stream_list.atmosphere.${s}" ]]; then
       ${cpreq} "${UFS_STREAM_LIST_DIR}/stream_list.atmosphere.${s}" .
     fi
@@ -234,6 +260,12 @@ if [[ -n "${UFS_STREAM_LIST_DIR}" ]]; then
   [[ -s stream_list.atmosphere.diag_phys ]] && stream_list_diag=stream_list.atmosphere.diag_phys
   [[ -s stream_list.atmosphere.restart ]] && stream_list_restart=stream_list.atmosphere.restart
 fi
+# mpasout (da_state) fields: written for the next cycle and read back for a warm start, so
+# both forecasts must use the same list. The default is the set stock MPAS writes for hrrrv5.
+if [[ ! -s stream_list.atmosphere.da_state ]]; then
+  ${cpreq} "${PARMrrfs}/ufs_mpas/stream_list.atmosphere.da_state" . || err_exit
+fi
+stream_list_mpasout=stream_list.atmosphere.da_state
 #
 # ----------------------------------------------------------------------------------------
 # output times
@@ -258,6 +290,30 @@ if [[ "${restart_interval,,}" == "none" ]]; then
 else
   restart_fh=$(seq "$(( 10#${restart_interval%%:*} ))" "$(( 10#${restart_interval%%:*} ))" "${fcst_len_hrs_thiscyc}" | paste -sd ' ')
   [[ -z "${restart_fh}" ]] && restart_fh=${fcst_len_hrs_thiscyc}
+fi
+#
+# mpasout (cycling) times: MPASOUT_TIMELEVELS (hours) has priority over MPASOUT_INTERVAL.
+# Hour 0 is skipped (it is the initial state, which stock MPAS does not write when cycling).
+#
+mpasout_interval=${MPASOUT_INTERVAL:-none}
+mpasout_hrs=()
+if [[ -n "${MPASOUT_TIMELEVELS}" ]]; then
+  read -ra mpasout_req <<< "${MPASOUT_TIMELEVELS}"
+elif [[ "${mpasout_interval,,}" != "none" ]]; then
+  read -ra mpasout_req <<< "$(seq "$(( 10#${mpasout_interval%%:*} ))" "$(( 10#${mpasout_interval%%:*} ))" "${fcst_len_hrs_thiscyc}" | paste -sd ' ')"
+fi
+for fhr in "${mpasout_req[@]}"; do
+  if [[ ! "${fhr}" =~ ^[0-9]+$ ]]; then
+    echo "WARNING: mpasout time '${fhr}' is not a whole hour; UFS-MPAS writes mpasout at whole hours only, skipping"
+    continue
+  fi
+  fhr=$(( 10#${fhr} ))
+  (( fhr > 0 && fhr <= fcst_len_hrs_thiscyc )) && mpasout_hrs+=("${fhr}")
+done
+if (( ${#mpasout_hrs[@]} > 0 )); then
+  mpasout_fh_line="mpasout_fh:              ${mpasout_hrs[*]}"
+else
+  mpasout_fh_line=""
 fi
 syear=${CDATE:0:4}
 smonth=${CDATE:4:2}
@@ -288,10 +344,19 @@ for fhr in "${output_hrs[@]}"; do
   ln -snf "${UMBRELLA_FCST_DATA}/history.${timestr}.nc" "history.${timestr}.nc"
   ln -snf "${UMBRELLA_FCST_DATA}/diag.${timestr}.nc" "diag_phys.${timestr}.nc"
 done
+# mpasout.<t>.nc -> ${UMBRELLA_FCST_DATA}/mpasout.<t>.nc  (save_for_next waits for .done)
+mpasout_timestrs=()
+for fhr in "${mpasout_hrs[@]}"; do
+  CDATEp=$( ${NDATE} "${fhr}" "${CDATE}" )
+  timestr=$(date -d "${CDATEp:0:8} ${CDATEp:8:2}" +%Y-%m-%d_%H.%M.%S)
+  mpasout_timestrs+=("${timestr}")
+  rm -f "${UMBRELLA_FCST_DATA}/mpasout.${timestr}.nc"{,.done}
+  ln -snf "${UMBRELLA_FCST_DATA}/mpasout.${timestr}.nc" "mpasout.${timestr}.nc"
+done
 
 mark_done() { # $1=timestr; touch .done markers for completed outputs at that time
   local t=$1
-  for f in "history.${t}.nc" "diag.${t}.nc"; do
+  for f in "history.${t}.nc" "diag.${t}.nc" "mpasout.${t}.nc"; do
     if [[ -s "${UMBRELLA_FCST_DATA}/${f}" && ! -e "${UMBRELLA_FCST_DATA}/${f}.done" ]]; then
       touch "${UMBRELLA_FCST_DATA}/${f}.done"
       echo "$(date -u +%H:%M:%S) ${f} complete"
@@ -299,14 +364,19 @@ mark_done() { # $1=timestr; touch .done markers for completed outputs at that ti
   done
 }
 
-watch_outputs() { # an output time is complete once the next output time has started
-  local i n=${#timestrs[@]}
+# all output times (history and mpasout), sorted; the timestamps sort chronologically
+mapfile -t all_timestrs < <(printf '%s\n' "${timestrs[@]}" "${mpasout_timestrs[@]}" | sort -u)
+
+watch_outputs() { # an output time is complete once any output at a later time has started
+  local i n=${#all_timestrs[@]}
   local -a done_flags
   set +x  # keep the polling loop out of the job log
   while kill -0 "${model_pid}" 2> /dev/null; do
     for (( i=0; i < n-1; i++ )); do
-      if [[ -z "${done_flags[i]}" && -e "${UMBRELLA_FCST_DATA}/history.${timestrs[i+1]}.nc" ]]; then
-        mark_done "${timestrs[i]}"
+      if [[ -z "${done_flags[i]}" ]] && \
+         [[ -e "${UMBRELLA_FCST_DATA}/history.${all_timestrs[i+1]}.nc" || \
+            -e "${UMBRELLA_FCST_DATA}/mpasout.${all_timestrs[i+1]}.nc" ]]; then
+        mark_done "${all_timestrs[i]}"
         done_flags[i]=1
       fi
     done
@@ -343,22 +413,40 @@ for t in "${timestrs[@]}"; do
     num_missing=$(( num_missing + 1 ))
   fi
 done
+for t in "${mpasout_timestrs[@]}"; do
+  if [[ ! -s "${UMBRELLA_FCST_DATA}/mpasout.${t}.nc" ]]; then
+    echo "missing output: mpasout.${t}.nc"
+    num_missing=$(( num_missing + 1 ))
+  fi
+done
 if (( err != 0 )) || (( num_missing > 0 )) || grep -q "CRITICAL ERROR" ./mpas_err.log 2> /dev/null; then
-  echo "FATAL ERROR: UFS-MPAS forecast failed (exit code ${err}, ${num_missing} missing history files)"
+  echo "FATAL ERROR: UFS-MPAS forecast failed (exit code ${err}, ${num_missing} missing history/mpasout files)"
   err=1
   err_chk
 fi
-for t in "${timestrs[@]}"; do
+for t in "${all_timestrs[@]}"; do
   mark_done "${t}"
 done
 #
 # save logs and run-time configuration
 #
 outdir=${COMOUT}/fcst/${WGF}${MEMDIR}
-for f in mpas_out.log input.nml model_configure ufs.configure constituents.xml; do
+mkdir -p "${outdir}"
+for f in mpas_out.log input.nml model_configure ufs.configure constituents.xml stream_list.atmosphere.da_state; do
   [[ -e "${DATA}/${f}" ]] && cp "${DATA}/${f}" "${outdir}/"
 done
+# the cycling mpasout is copied by the save_for_next task; copy others on request
 if [[ -n "${MPASOUT_SAVE2COM_HRS}" ]]; then
-  echo "WARNING: MPASOUT_SAVE2COM_HRS is ignored; UFS-MPAS does not write mpasout files"
+  read -ra array <<< "${MPASOUT_SAVE2COM_HRS}"
+  for fhr in "${array[@]}"; do
+    CDATEp=$( ${NDATE} "${fhr}" "${CDATE}" )
+    timestr=$(date -d "${CDATEp:0:8} ${CDATEp:8:2}" +%Y-%m-%d_%H.%M.%S)
+    mpasout_file=${UMBRELLA_FCST_DATA}/mpasout.${timestr}.nc
+    if [[ -s ${mpasout_file} ]]; then
+      ${cpreq} "${mpasout_file}" "${outdir}/"
+    else
+      echo "WARNING: mpasout_file not found - ${mpasout_file}"
+    fi
+  done
 fi
 exit 0

@@ -9,6 +9,9 @@
   stream_list_history = '${stream_list_history}'
   stream_list_restart = '${stream_list_restart}'
   stream_list_diag    = '${stream_list_diag}'
+  stream_list_mpasout = '${stream_list_mpasout}'
+  warm_start          = ${warm_start}
+  warm_start_filename = '${warm_start_filename}'
   constituents_file   = 'constituents.xml'
   regional = ${regional}
   phys_diag = .true.

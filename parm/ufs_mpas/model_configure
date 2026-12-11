@@ -12,6 +12,7 @@ restart_fh:              ${restart_fh}
 
 nhours_fcst:             ${fcst_len_hrs_thiscyc}
 output_fh:               ${output_fh}
+${mpasout_fh_line}
 
 quilting:                .false.
 quilting_restart:        .false.

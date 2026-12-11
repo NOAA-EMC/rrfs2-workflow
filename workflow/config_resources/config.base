@@ -50,17 +50,34 @@ fi
 # MPAS dycore and CCPP physics, created by sorc/build.ufs into exec/ufs_model.x)
 export FCST_MODEL=${FCST_MODEL:-mpas}
 if [[ "${FCST_MODEL}" == "ufs_mpas" ]]; then
-  # UFS-MPAS currently runs cold-start forecasts only: it cannot read mpasout/restart files
-  # (no DA cycling) and does not write mpasout files.
-  # DJS: WIP
-  for opt in DO_CYC DO_SPINUP DO_JEDI DO_IODA DO_RADAR_REF DO_NONVAR_CLOUD_ANA DO_RECENTER DO_BLENDING DO_CHEMISTRY DO_RTMA DO_HOFX; do
+  # UFS-MPAS supports cold-start forecasts and, with DO_CYC=true, cycled forecasts that warm
+  # start from the previous cycle's mpasout file (needs a UFSATM with mpasout output and
+  # atmos_model_nml:warm_start). DA on top of that (DO_IODA/DO_JEDI) is experimental.
+  # Spinup cycles, ensembles and the remaining options are not supported yet.
+  for opt in DO_SPINUP DO_RADAR_REF DO_NONVAR_CLOUD_ANA DO_RECENTER DO_BLENDING DO_CHEMISTRY DO_RTMA DO_HOFX; do
     if [[ "${!opt^^}" == "TRUE" ]]; then
       echo "WARNING: ${opt}=true is not supported with FCST_MODEL=ufs_mpas; setting ${opt}=false" >&2
     fi
     export "${opt}"=false
   done
-  export MPASOUT_INTERVAL=none
-  export MPASOUT_TIMELEVELS=""
+  if [[ "${DO_CYC^^}" == "TRUE" ]]; then
+    if [[ "${MPASOUT_INTERVAL,,}" == "none" ]] && [[ -z "${MPASOUT_TIMELEVELS}" ]]; then
+      echo "FATAL ERROR: DO_CYC=true needs mpasout files; set MPASOUT_INTERVAL or MPASOUT_TIMELEVELS" >&2
+      exit 1
+    fi
+    if [[ "${DO_JEDI^^}" == "TRUE" ]]; then
+      echo "WARNING: DO_JEDI=true with FCST_MODEL=ufs_mpas is experimental" >&2
+    fi
+  else
+    for opt in DO_JEDI DO_IODA; do
+      if [[ "${!opt^^}" == "TRUE" ]]; then
+        echo "WARNING: ${opt}=true needs DO_CYC=true with FCST_MODEL=ufs_mpas; setting ${opt}=false" >&2
+      fi
+      export "${opt}"=false
+    done
+    export MPASOUT_INTERVAL=none
+    export MPASOUT_TIMELEVELS=""
+  fi
   # UFS-MPAS history/diag_phys files do not yet carry every field mpassit/UPP read
   # (e.g. zgrid, u10/v10, soil and max/accumulated diagnostics), so post is off by default.
   # DJS: This will be fixed in the next update to UFS-MPAS, along with file suffix change from

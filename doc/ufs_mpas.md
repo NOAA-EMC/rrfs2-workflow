@@ -24,7 +24,23 @@ the only combination the UWM ATMMPAS regression tests exercise, and to `intel` o
 gaeac7 has no UWM modulefile.
 
 ## Run
-Start from `workflow/exp/exp.conus12km_ufs_coldstartonly` and run `setup_rocoto.py` as usual.
+Start from `workflow/exp/exp.conus12km_ufs_coldstartonly` (cold-start forecasts) or
+`workflow/exp/exp.conus12km_ufs_cycling` (hourly cycling without DA) and run `setup_rocoto.py`
+as usual.
+
+### Cycling
+With `DO_CYC=true`, cycles in `COLDSTART_CYCS` cold start from `init.nc` and every other cycle
+warm starts from the previous cycle's `mpasout` file, through the usual `prep_ic` and
+`save_for_next` tasks. This needs a UFSATM that writes `mpasout` (`model_configure: mpasout_fh`,
+`atmos_model_nml: stream_list_mpasout`) and can warm start from it (`atmos_model_nml:
+warm_start`, `warm_start_filename`).
+- `mpasout` files are written at the `MPASOUT_TIMELEVELS` hours, or every `MPASOUT_INTERVAL`
+  hours; hour 0 and non-whole hours are skipped. One of the two must be set when cycling.
+- The fields written (and read back) are listed in `parm/ufs_mpas/stream_list.atmosphere.da_state`:
+  the 176 fields stock MPAS writes for `hrrrv5`. Override it with
+  `UFS_STREAM_LIST_DIR/stream_list.atmosphere.da_state`; the writing and the reading forecast must
+  use the same list.
+- `DO_IODA`/`DO_JEDI` are allowed with `DO_CYC=true` but untested with UFS-MPAS.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -33,7 +49,7 @@ Start from `workflow/exp/exp.conus12km_ufs_coldstartonly` and run `setup_rocoto.
 | `UFS_DT_ATMOS` | `FCST_DT` | physics step (s); multiple of `FCST_DT` (dycore step) |
 | `UFS_INPUTDATA_ROOT` | per machine, `.../UFS-WM_RT/NEMSfv3gfs/input-data-20260617` | FV3_fix, MERRA2 aerosol, TEMPO tables |
 | `UFS_CONSTITUENTS_XML` | `parm/ufs_mpas/constituents.xml` | advected tracers |
-| `UFS_STREAM_LIST_DIR` | unset (write all fields) | `stream_list.atmosphere.{output,diag_phys,restart}` |
+| `UFS_STREAM_LIST_DIR` | unset (write all fields; `da_state` from `parm/ufs_mpas`) | `stream_list.atmosphere.{output,diag_phys,restart,da_state}` |
 | `UFS_FHZERO` | `HISTORY_INTERVAL` | bucket reset interval (h) |
 | `UFS_PIO_TYPENAME`, `UFS_PIO_NETCDF_FORMAT` | `PNETCDF`, `64BIT_DATA` | output I/O |
 | `UFS_MPAS_DO_POST` | `false` | allow mpassit/upp (see gaps) |
@@ -41,10 +57,12 @@ Start from `workflow/exp/exp.conus12km_ufs_coldstartonly` and run `setup_rocoto.
 | `UFS_LBC_FILE_LIST` | `false` | pass the hourly `lbc.*.nc` files to UFSATM as a list (`atmos_model_nml: lbc_filename = 'a.nc', 'b.nc', ...`) instead of concatenating them; needs a UFSATM whose `lbc_filename` accepts a list |
 
 What `scripts/exrrfs_fcst_ufs.sh` does:
-1. Copies `init.nc` to `ic.nc` and appends the mesh fields from
-   `${MESH_NAME}.invariant.nc_L${nlev}_${prefix}` that `init.nc` lacks, because UFSATM reads the
-   mesh, state and surface fields from one file. It then checks the fields UFS-MPAS needs,
-   because UFSATM skips missing variables without failing.
+1. Copies `init.nc` (cold start) or `mpasout.nc` (warm start) from prep_ic to `ic.nc` and appends
+   the fields from `${MESH_NAME}.invariant.nc_L${nlev}_${prefix}` that it lacks (mesh, and for a
+   warm start the static surface fields), because UFSATM reads the mesh, state and surface fields
+   from one file. It then checks the fields UFS-MPAS needs, because UFSATM skips missing variables
+   without failing. For a warm start it also links `mpasout.nc` and sets `warm_start = .true.`, so
+   UFSATM reads it as the cycled state and initializes the CCPP physics as a restart.
 2. Collects the `lbc.*.nc` files covering the forecast. By default it concatenates them along
    `Time` into `lbc.nc` and sets `lbc_filename = 'lbc.nc'`. With `UFS_LBC_FILE_LIST=true` it links
    them and lists them, in time order, in `lbc_filename`.
@@ -53,17 +71,20 @@ What `scripts/exrrfs_fcst_ufs.sh` does:
 4. Builds `input.nml`, `model_configure` and `ufs.configure` from `parm/ufs_mpas/`. The dynamics
    settings mirror `parm/hrrrv5/namelist.atmosphere`; the physics settings mirror UWM's
    `control_rrfs_mpas` regression test.
-5. Pre-links `history.<t>.nc` and `diag_phys.<t>.nc` into the umbrella directory as
-   `history.<t>.nc` / `diag.<t>.nc`. A background watcher writes `*.done` markers as each output
-   time completes.
-6. Fails the task if the exit code is non-zero, if any expected history file is missing, or if
-   `mpas_err.log` reports a critical error (UFSATM can `stop` with exit code 0).
+5. Pre-links `history.<t>.nc`, `diag_phys.<t>.nc` and `mpasout.<t>.nc` into the umbrella
+   directory as `history.<t>.nc` / `diag.<t>.nc` / `mpasout.<t>.nc`. A background watcher writes
+   `*.done` markers as each output time completes; `save_for_next` waits for the `mpasout` one.
+6. Fails the task if the exit code is non-zero, if any expected history or mpasout file is missing,
+   or if `mpas_err.log` reports a critical error (UFSATM can `stop` with exit code 0).
+7. Copies the `MPASOUT_SAVE2COM_HRS` mpasout files to COM (the cycling one is copied by
+   `save_for_next`).
 
 ## Current limitations
-- **Cold start only.** UFSATM never opens a restart file (`pioid_restart`) and writes no
-  `mpasout`. `config.base` therefore forces `DO_CYC`, `DO_SPINUP`, `DO_JEDI`, `DO_IODA`,
-  `DO_RADAR_REF`, `DO_NONVAR_CLOUD_ANA`, `DO_RECENTER`, `DO_BLENDING`, `DO_CHEMISTRY`, `DO_RTMA`
-  and `DO_HOFX` to false, and sets `MPASOUT_INTERVAL=none`.
+- **Cycling without spinup or ensembles.** `config.base` forces `DO_SPINUP`, `DO_RADAR_REF`,
+  `DO_NONVAR_CLOUD_ANA`, `DO_RECENTER`, `DO_BLENDING`, `DO_CHEMISTRY`, `DO_RTMA` and `DO_HOFX` to
+  false. Without `DO_CYC` it also forces `DO_JEDI`/`DO_IODA` off and sets `MPASOUT_INTERVAL=none`.
+- **Warm-start tracers.** The `mpasout` tracers must match `constituents.xml`, so a cycle can only
+  warm start from an `mpasout` written by UFS-MPAS (or a JEDI analysis made from one).
 - **Post is off by default.** `mpassit` aborts on any missing variable. UFS-MPAS history and
   diag_phys files lack, among others, `xtime` (history), `zgrid`, `u10`/`v10`, `th2m`, `xland`,
   `snow*`, `tslb`/`smois`/`sh2o`, `zs`/`dzs`, the max/mean diagnostics (UH, wind, reflectivity
