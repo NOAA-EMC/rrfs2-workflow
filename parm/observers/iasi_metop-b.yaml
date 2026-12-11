@@ -241,6 +241,7 @@
        #         note: Sometimes,these observations may be removed already by JEDI under the "missing values" categary
        # --------------------------------------------------------------------------------------------------------------
        - filter: Bounds Check
+         apply at iterations: 0,1
          identifier:
            name: ObsRangeCheck
            logging: true
@@ -250,7 +251,8 @@
          minvalue: 50.00001
          maxvalue: 549.99999
          action:
-           name: reduce obs space
+           #name: reduce obs space
+           name: reject
 
        # --------------------------------------------------------------------------
        # Step 10: Gaussian Thinning
@@ -419,7 +421,7 @@
              name: ObsFunction/ObsErrorFactorTopoRad
              channels: *iasi_metop-b_channels
              options:
-               sensor: iasi_metop-b
+               sensor: infrared
                channels: *iasi_metop-b_channels
 
        # ---------------------------------------------------------------
@@ -439,7 +441,7 @@
              name: ObsFunction/ObsErrorFactorTopoRad
              channels: *iasi_metop-b_channels
              options:
-               sensor: iasi_metop-b
+               sensor: infrared
                channels: *iasi_metop-b_channels
 
        # -----------------------------------------------------------------
@@ -459,7 +461,7 @@
              name: ObsFunction/ObsErrorFactorTopoRad
              channels: *iasi_metop-b_channels
              options:
-               sensor: iasi_metop-b
+               sensor: infrared
                channels: *iasi_metop-b_channels
 
        # -----------------------------------------------------------------------------------------------------------------------------------------------------
@@ -614,31 +616,31 @@
        #          This obsFunction is designed to compute observation error inflation factor for brightness temperature as
        #          a function of weighted surface temperature jacobian and surface emissivity jacobian.
        # ------------------------------------------------------------------------------------------------------------------
-       # Step 19a: Error inflation: Surface Jacobians Check
+       # Step 19: Error inflation: Surface Jacobians Check
        # ------------------------------------------------------------------------------------------------------------------
-       - filter: Perform Action
-         apply at iterations: 0,1
-         identifier:
-           name: ObsErrorInflationSurfJacobianRad
-           logging: true
-           diagnostic flag: true
-           diagnostic flag new: true
-         filter variables:
-         - name: brightnessTemperature
-           channels: *iasi_metop-b_channels
-         action:
-           name: inflate error
-           inflation variable:
-             name: ObsFunction/ObsErrorFactorSurfJacobianRad
-             channels: *iasi_metop-b_channels
-             options:
-               channels: *iasi_metop-b_channels
-               obserr_demisf: [0.01, 0.02, 0.03, 0.02, 0.03]
-               obserr_dtempf: [0.50, 2.00, 4.00, 2.00, 4.00]
-               sensor: iasi_metop-b
+       #- filter: Perform Action
+       #  apply at iterations: 0,1
+       #  identifier:
+       #    name: ObsErrorInflationSurfJacobianRad
+       #    logging: true
+       #    diagnostic flag: true
+       #    diagnostic flag new: true
+       #  filter variables:
+       #  - name: brightnessTemperature
+       #    channels: *iasi_metop-b_channels
+       #  action:
+       #    name: inflate error
+       #    inflation variable:
+       #      name: ObsFunction/ObsErrorFactorSurfJacobianRad
+       #      channels: *iasi_metop-b_channels
+       #      options:
+       #        channels: *iasi_metop-b_channels
+       #        obserr_demisf: [0.01, 0.02, 0.03, 0.02, 0.03]
+       #        obserr_dtempf: [0.50, 2.00, 4.00, 2.00, 4.00]
+       #        sensor: iasi_metop-b
 
        # ------------------------------------------------------------------------------------------
-       # Step 19b: Save ObsErrorFactorSurfJacobianRad into DerivedData (for testing/debug purpose)
+       # Step 19a: Save ObsErrorFactorSurfJacobianRad into DerivedData (for testing/debug purpose)
        #           for the first outer loop
        # -------------------------------------------------------------------------------------------
        - filter: Variable Assignment
@@ -660,7 +662,7 @@
                sensor: iasi_metop-b
 
        # -----------------------------------------------------------------------------------------
-       # Step 19c: Save ObsErrorFactorSurfJacobianRad into DerivedData (for testing/debug purpose)
+       # Step 19b: Save ObsErrorFactorSurfJacobianRad into DerivedData (for testing/debug purpose)
        #           for the second outer loop
        # ------------------------------------------------------------------------------------------
        - filter: Variable Assignment
@@ -681,45 +683,85 @@
                obserr_dtempf: [0.50, 2.00, 4.00, 2.00, 4.00]
                sensor: iasi_metop-b
 
-       # ----------------------------------------------------------------------------------------------------------------------------------------------------
-       # Step 20: Gross error check
-       #          Filter out data if |obs-h(x)| > Residual Threshold; Residual Threshold = MIN( (3.0 * ( 1 / Errflat )^2 * (1 / Errftaotop )^2), ErrobsMax )
-       #          threshold = 3 is the default factor
-       # -----------------------------------------------------------------------------------------------------------------------------------------------------
-       # Step 20a: Gross error check based on ObsErrorBoundIR/obserr_bound_max
-       # ------------------------------------------------------------------------------------------------------------------------------------------------------
-       - filter: Background Check
-         apply at iterations: 0,1
+       # -----------------------------------------------------------------------------------------------------
+       # Step 19c : Inflate error based on DerivedData/ObsErrorFactorSurfJacobianRad0 for the first outer loop
+       # ------------------------------------------------------------------------------------------------------
+       - filter: Perform Action
+         apply at iterations: 0
          identifier:
-           name: GrossErrorCheck
+           name: ObsErrorInflationSurfJacobianRadA
            logging: true
            diagnostic flag: true
            diagnostic flag new: true
          filter variables:
          - name: brightnessTemperature
            channels: *iasi_metop-b_channels
-         function absolute threshold:
-         - name: ObsFunction/ObsErrorBoundIR
-           channels: *iasi_metop-b_channels
-           options:
-             channels: *iasi_metop-b_channels
-             obserr_bound_latitude:
-               name: ObsFunction/ObsErrorFactorLatRad
-               options:
-                 latitude_parameters: [25.0, 0.5, 0.04, 1.0]
-             obserr_bound_transmittop:
-               name: ObsFunction/ObsErrorFactorTransmitTopRad
-               channels: *iasi_metop-b_channels
-               options:
-                 channels: *iasi_metop-b_channels
-             threshold : 3
-             obserr_bound_max: *iasi_metop-b_obserr_bound_max
-             error parameter vector: *iasi_metop-b_error0
          action:
-           name: reject
+           name: inflate error
+           inflation variable:
+             name: DerivedData/obsErrorFactorSurfJacobianRad0
+             channels: *iasi_metop-b_channels
+
+       # -----------------------------------------------------------------------------------------------------
+       # Step 19d : Inflate error based on DerivedData/ObsErrorFactorSurfJacobianRad1 for the second outer loop
+       # ------------------------------------------------------------------------------------------------------
+       - filter: Perform Action
+         apply at iterations: 1
+         identifier:
+           name: ObsErrorInflationSurfJacobianRadB
+           logging: true
+           diagnostic flag: true
+           diagnostic flag new: true
+         filter variables:
+         - name: brightnessTemperature
+           channels: *iasi_metop-b_channels
+         action:
+           name: inflate error
+           inflation variable:
+             name: DerivedData/obsErrorFactorSurfJacobianRad1
+             channels: *iasi_metop-b_channels
+
+       # ----------------------------------------------------------------------------------------------------------------------------------------------------
+       # Step 20: Gross error check
+       #          Filter out data if |obs-h(x)| > Residual Threshold; Residual Threshold = MIN( (3.0 * ( 1 / Errflat )^2 * (1 / Errftaotop )^2), ErrobsMax )
+       #          threshold = 3 is the default factor
+       # -----------------------------------------------------------------------------------------------------------------------------------------------------
+       # Step 20: Gross error check based on ObsErrorBoundIR/obserr_bound_max
+       #          If we don't need to save diagnastic variables in the future, we can use this singe step 20 to replae the following steps 20a-20d. Right now,
+       #          step 20 is commented out and could be turned on for for future operational purpose.
+       # ------------------------------------------------------------------------------------------------------------------------------------------------------
+       #- filter: Background Check
+       #  apply at iterations: 0,1
+       #  identifier:
+       #    name: GrossErrorCheck
+       #    logging: true
+       #    diagnostic flag: true
+       #    diagnostic flag new: true
+       #  filter variables:
+       #  - name: brightnessTemperature
+       #    channels: *iasi_metop-b_channels
+       #  function absolute threshold:
+       #  - name: ObsFunction/ObsErrorBoundIR
+       #    channels: *iasi_metop-b_channels
+       #    options:
+       #      channels: *iasi_metop-b_channels
+       #      obserr_bound_latitude:
+       #        name: ObsFunction/ObsErrorFactorLatRad
+       #        options:
+       #          latitude_parameters: [25.0, 0.5, 0.04, 1.0]
+       #      obserr_bound_transmittop:
+       #        name: ObsFunction/ObsErrorFactorTransmitTopRad
+       #        channels: *iasi_metop-b_channels
+       #        options:
+       #          channels: *iasi_metop-b_channels
+       #      threshold : 3
+       #      obserr_bound_max: *iasi_metop-b_obserr_bound_max
+       #      error parameter vector: *iasi_metop-b_error0
+       #  action:
+       #    name: reject
 
        # -----------------------------------------------------------------------------------------
-       # Step 20b: Save ObsErrorBoundIR into DerivedData (for testing/debug/verfication purpose)
+       # Step 20a: Save ObsErrorBoundIR into DerivedData (for testing/debug/verfication purpose)
        #           for the first outer loop
        # ------------------------------------------------------------------------------------------
        - filter: Variable Assignment
@@ -750,7 +792,7 @@
                error parameter vector: *iasi_metop-b_error0
 
        # -----------------------------------------------------------------------------------------
-       # Step 20c: Save ObsErrorBoundIR into DerivedData (for testing/debug/verfication purpose)
+       # Step 20b: Save ObsErrorBoundIR1 into DerivedData (for testing/debug/verfication purpose)
        #           for the second outerloop
        # ------------------------------------------------------------------------------------------
        - filter: Variable Assignment
@@ -780,6 +822,45 @@
                threshold : 3
                obserr_bound_max: *iasi_metop-b_obserr_bound_max
                error parameter vector: *iasi_metop-b_error0
+
+       # ---------------------------------------------------------
+       # Step 20c: Gross Error Check for the first outerloop
+       # ---------------------------------------------------------
+       - filter: Background Check
+         apply at iterations: 0
+         identifier:
+           name: GrossErrorCheckA
+           logging: true
+           diagnostic flag: true
+           diagnostic flag new: true
+         filter variables:
+         - name: brightnessTemperature
+           channels: *iasi_metop-b_channels
+         function absolute threshold:
+         - name: DerivedData/obsErrorBoundIR0
+           channels: *iasi_metop-b_channels
+         action:
+           name: reject
+
+       # ---------------------------------------------------------
+       # Step 20d: Gross Error Check for the second outerloop
+       # ---------------------------------------------------------
+       - filter: Background Check
+         apply at iterations: 1
+         identifier:
+           name: GrossErrorCheckB
+           logging: true
+           diagnostic flag: true
+           diagnostic flag new: true
+         filter variables:
+         - name: brightnessTemperature
+           channels: *iasi_metop-b_channels
+         function absolute threshold:
+         - name: DerivedData/obsErrorBoundIR1
+           channels: *iasi_metop-b_channels
+         action:
+           name: reject
+
 
        # -------------------------------------------------------------------------------------------------------------------
        # Step 21: Useflag Check
