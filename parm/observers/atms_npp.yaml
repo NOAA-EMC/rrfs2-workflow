@@ -809,8 +809,13 @@
              name: ObsFunction/ObsErrorFactorTopoRad
              channels: *atms_npp_channels
              options:
-               sensor: atms_npp
+               sensor: microwave
                channels: *atms_npp_channels
+               height groups:
+               - channels: 1-7, 16-22
+                 height: 2000
+               - channels: 8
+                 height: 4000
 
        # -------------------------------------------------------------------------------
        # Step 20b : Save ObsErrorFactorTopo into DerivedData for the first outer loop
@@ -827,8 +832,13 @@
              name: ObsFunction/ObsErrorFactorTopoRad
              channels: *atms_npp_channels
              options:
-               sensor: atms_npp
+               sensor: microwave
                channels: *atms_npp_channels
+               height groups:
+               - channels: 1-7, 16-22
+                 height: 2000
+               - channels: 8
+                 height: 4000
 
        # ----------------------------------------------------------------------------------
        # Step 20c : Save ObsErrorFactorTopo into DerivedData for the second outer loop
@@ -845,8 +855,13 @@
              name: ObsFunction/ObsErrorFactorTopoRad
              channels: *atms_npp_channels
              options:
-               sensor: atms_npp
+               sensor: microwave
                channels: *atms_npp_channels
+               height groups:
+               - channels: 1-7, 16-22
+                 height: 2000
+               - channels: 8
+                 height: 4000
 
        # --------------------------------------------------------------------------
        # Step 21  : Obs Error Inflation based on TOA Transmittance Check
@@ -911,12 +926,76 @@
        # ----------------------------------------------------------------------------
        # Step 22  : Obs Error Inflation based on Surface Jacobian Check
        # ----------------------------------------------------------------------------
-       # Step 22a : Inflate error based on ObsFunction/ObsErrorFactorSurfJacobianRad
+       # Step 22 : Inflate error based on ObsFunction/ObsErrorFactorSurfJacobianRad
        # -----------------------------------------------------------------------------
-       - filter: Perform Action
-         apply at iterations: 0,1
+       #- filter: Perform Action
+       #  apply at iterations: 0,1
+       #  identifier:
+       #    name: ObsErrorInflationSurfJacobian
+       #    logging: true
+       #    diagnostic flag: true
+       #    diagnostic flag new: true
+       #  filter variables:
+       #  - name: brightnessTemperature
+       #    channels: *atms_npp_channels
+       #  action:
+       #    name: inflate error
+       #    inflation variable:
+       #      name: ObsFunction/ObsErrorFactorSurfJacobianRad
+       #      channels: *atms_npp_channels
+       #      options:
+       #        sensor: atms_npp
+       #        channels: *atms_npp_channels
+       #        obserr_demisf: [0.010, 0.020, 0.015, 0.020, 0.200]
+       #        obserr_dtempf: [0.500, 2.000, 1.000, 2.000, 4.500]
+
+       # ------------------------------------------------------------------------------------------------------------
+       # Step 22a : Variable assignemnt: Save obsErrorFactorSurfJacobian0 into DerivedData for the first outer loop
+       # ------------------------------------------------------------------------------------------------------------
+       - filter: Variable Assignment
+         apply at iterations: 0
          identifier:
-           name: ObsErrorInflationSurfJacobian
+           name: ObsErrorFactorSurfJacobianA
+         assignments:
+         - name: DerivedData/obsErrorFactorSurfJacobianRad0
+           channels: *atms_npp_channels
+           type: float
+           function:
+             name: ObsFunction/ObsErrorFactorSurfJacobianRad
+             channels: *atms_npp_channels
+             options:
+               sensor: atms_npp
+               channels: *atms_npp_channels
+               obserr_demisf: [0.010, 0.020, 0.015, 0.020, 0.200]
+               obserr_dtempf: [0.500, 2.000, 1.000, 2.000, 4.500]
+
+       # ------------------------------------------------------------------------------------------------------------
+       # Step 22b : Variable assignment: Save obsErrorFactorSurfJacobian1 into DerivedData for the second outer loop
+       # ------------------------------------------------------------------------------------------------------------
+       - filter: Variable Assignment
+         apply at iterations: 1
+         identifier:
+           name: ObsErrorFactorSurfJacobianB
+         assignments:
+         - name: DerivedData/obsErrorFactorSurfJacobianRad1
+           channels: *atms_npp_channels
+           type: float
+           function:
+             name: ObsFunction/ObsErrorFactorSurfJacobianRad
+             channels: *atms_npp_channels
+             options:
+               sensor: atms_npp
+               channels: *atms_npp_channels
+               obserr_demisf: [0.010, 0.020, 0.015, 0.020, 0.200]
+               obserr_dtempf: [0.500, 2.000, 1.000, 2.000, 4.500]
+
+       # -----------------------------------------------------------------------------------------------------
+       # Step 22c : Inflate error based on DerivedData/obsErrorFactorSurfJacobianRad0 for the first outer loop
+       # ------------------------------------------------------------------------------------------------------
+       - filter: Perform Action
+         apply at iterations: 0
+         identifier:
+           name: ObsErrorInflationSurfJacobianRadA
            logging: true
            diagnostic flag: true
            diagnostic flag new: true
@@ -926,53 +1005,27 @@
          action:
            name: inflate error
            inflation variable:
-             name: ObsFunction/ObsErrorFactorSurfJacobianRad
+             name: DerivedData/obsErrorFactorSurfJacobianRad0
              channels: *atms_npp_channels
-             options:
-               sensor: atms_npp
-               channels: *atms_npp_channels
-               obserr_demisf: [0.010, 0.020, 0.015, 0.020, 0.200]
-               obserr_dtempf: [0.500, 2.000, 1.000, 2.000, 4.500]
 
-       # -------------------------------------------------------------------------------------
-       # Step 22b : Save obsErrorFactorSurfJacobian0 into DerivedData for the first outer loop
-       # --------------------------------------------------------------------------------------
-       - filter: Variable Assignment
-         apply at iterations: 0
-         identifier:
-           name: ObsErrorFactorSurfJacobianA
-         assignments:
-         - name: DerivedData/obsErrorFactorSurfJacobian0
-           channels: *atms_npp_channels
-           type: float
-           function:
-             name: ObsFunction/ObsErrorFactorSurfJacobianRad
-             channels: *atms_npp_channels
-             options:
-               sensor: atms_npp
-               channels: *atms_npp_channels
-               obserr_demisf: [0.010, 0.020, 0.015, 0.020, 0.200]
-               obserr_dtempf: [0.500, 2.000, 1.000, 2.000, 4.500]
-
-       # ---------------------------------------------------------------------------------------
-       # Step 22c : Save obsErrorFactorSurfJacobian1 into DerivedData for the second outer loop
-       # ----------------------------------------------------------------------------------------
-       - filter: Variable Assignment
+       # -----------------------------------------------------------------------------------------------------
+       # Step 22d : Inflate error based on DerivedData/obsErrorFactorSurfJacobianRad0 for the second outer loop
+       # ------------------------------------------------------------------------------------------------------
+       - filter: Perform Action
          apply at iterations: 1
          identifier:
-           name: ObsErrorFactorSurfJacobianB
-         assignments:
-         - name: DerivedData/obsErrorFactorSurfJacobian1
+           name: ObsErrorInflationSurfJacobianRadB
+           logging: true
+           diagnostic flag: true
+           diagnostic flag new: true
+         filter variables:
+         - name: brightnessTemperature
            channels: *atms_npp_channels
-           type: float
-           function:
-             name: ObsFunction/ObsErrorFactorSurfJacobianRad
+         action:
+           name: inflate error
+           inflation variable:
+             name: DerivedData/obsErrorFactorSurfJacobianRad1
              channels: *atms_npp_channels
-             options:
-               sensor: atms_npp
-               channels: *atms_npp_channels
-               obserr_demisf: [0.010, 0.020, 0.015, 0.020, 0.200]
-               obserr_dtempf: [0.500, 2.000, 1.000, 2.000, 4.500]
 
        # -----------------------------------------------------------------------------
        # Step 23  : Obs Error inflation based on Situation Dependent Check
