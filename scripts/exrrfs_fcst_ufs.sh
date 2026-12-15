@@ -126,7 +126,7 @@ fi
 
 list_vars() { # list the variable names of a netCDF file, one per line
   ncdump -h "$1" | sed -n '/^variables:/,/^\(\/\/ global\|data:\)/p' | \
-    sed -n 's/^\s*[a-z0-9]\+ \([A-Za-z0-9_]\+\)(.*;\s*$/\1/p' | sort -u
+    sed -n 's/^\s*[a-z0-9]\+ \([A-Za-z0-9_]\+\)\s*\((.*)\)\?\s*;\s*$/\1/p' | sort -u
 }
 list_vars "${ic_filename}" > vars_init.txt
 if [[ -r "${invariant}" ]]; then

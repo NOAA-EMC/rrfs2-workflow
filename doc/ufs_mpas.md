@@ -71,6 +71,8 @@ What `scripts/exrrfs_fcst_ufs.sh` does:
 4. Builds `input.nml`, `model_configure` and `ufs.configure` from `parm/ufs_mpas/`. The dynamics
    settings mirror `parm/hrrrv5/namelist.atmosphere`; the physics settings mirror UWM's
    `control_rrfs_mpas` regression test.
+   model_configure` holds only the keys a UFS-MPAS build reads (start time, `dt_atmos`,
+   `nhours_fcst`, `output_fh`, `restart_fh`, `mpasout_fh`);
 5. Pre-links `history.<t>.nc`, `diag_phys.<t>.nc` and `mpasout.<t>.nc` into the umbrella
    directory as `history.<t>.nc` / `diag.<t>.nc` / `mpasout.<t>.nc`. A background watcher writes
    `*.done` markers as each output time completes; `save_for_next` waits for the `mpasout` one.
