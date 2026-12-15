@@ -56,7 +56,7 @@ warm_start`, `warm_start_filename`).
 | `UFS_DEBUG` | `false` | UFSATM/CCPP debug prints |
 | `UFS_LBC_FILE_LIST` | `false` | pass the hourly `lbc.*.nc` files to UFSATM as a list (`atmos_model_nml: lbc_filename = 'a.nc', 'b.nc', ...`) instead of concatenating them; needs a UFSATM whose `lbc_filename` accepts a list |
 
-What `scripts/exrrfs_fcst_ufs.sh` does:
+What `scripts/exrrfs_fcst.sh` does with `FCST_MODEL=ufs_mpas` (the UFS-MPAS block near the top of the script, which exits before the stock MPAS forecast part):
 1. Copies `init.nc` (cold start) or `mpasout.nc` (warm start) from prep_ic to `ic.nc` and appends
    the fields from `${MESH_NAME}.invariant.nc_L${nlev}_${prefix}` that it lacks (mesh, and for a
    warm start the static surface fields), because UFSATM reads the mesh, state and surface fields
