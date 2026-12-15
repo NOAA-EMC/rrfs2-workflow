@@ -46,6 +46,19 @@ if [[ "${chem_opt}" == chem* ]]; then
   git checkout "${branch_commit}"
   git submodule update --init --recursive
 fi
+
+if [[ "${ufs_opt}" == ufs ]]; then
+  cd "${HOMErrfs}/sorc" || exit 1
+  echo "Option 'ufs' found in the command line, downloading ufs-weather-model ......"
+  if [[ "${ufs_opt}" == ufs ]]; then
+    remote_url="https://github.com/dustinswales/ufs-weather-model"
+    branch_commit="feature/rrfsv2_workflow"
+  fi
+  git clone "${remote_url}" ufs-weather-model
+  cd "${HOMErrfs}/sorc/ufs-weather-model" || exit 1
+  git checkout "${branch_commit}"
+  git submodule update --init --recursive
+fi
 cd "${HOMErrfs}/sorc" || exit 1
 
 echo "building all components, it may take more than one hour..."
