@@ -73,6 +73,4 @@ bash -x "${UFSDIR}/build.sh" || { echo "FATAL ERROR: UFS-MPAS build failed"; exi
 mkdir -p "${HOMErrfs}/exec"
 echo "copy ${BUILD_DIR}/ufs_model to ../exec/ufs_model.x"
 cp "${BUILD_DIR}/ufs_model" "${HOMErrfs}/exec/ufs_model.x" || exit 1
-# record the run-time environment so that the fcst task loads the same modules
-echo "${modulefile}" > "${HOMErrfs}/exec/ufs_model.x.modulefile"
 exit 0
