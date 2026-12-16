@@ -78,10 +78,10 @@ if [[ "${FCST_MODEL}" == "ufs_mpas" ]]; then
     export MPASOUT_INTERVAL=none
     export MPASOUT_TIMELEVELS=""
   fi
-  # UFS-MPAS history/diag_phys files do not yet carry every field mpassit/UPP read
-  # (e.g. zgrid, u10/v10, soil and max/accumulated diagnostics), so post is off by default.
-  # DJS: This will be fixed in the next update to UFS-MPAS, along with file suffix change from
-  #      diag_phhys -> diag.
+  # UFS-MPAS writes every field in the fix/mpassit lists. The MPAS convective diagnostics
+  # (updraft helicity, w and wind max/mean) and hail diameters are placeholders (0) for now.
+  # Set UFS_MPAS_DO_POST=false to turn post off.
+  export UFS_MPAS_DO_POST=${UFS_MPAS_DO_POST:-true}
   if [[ "${UFS_MPAS_DO_POST^^}" != "TRUE" ]]; then
     export DO_POST=false
   fi

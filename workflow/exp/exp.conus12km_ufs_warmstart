@@ -29,7 +29,7 @@ export UFS_CCPP_SUITE=MPAS_RRFSv2_alpha
 #export UFS_INPUTDATA_ROOT=""      # UFS RT input data; defaults per machine in config.base
 #export UFS_CONSTITUENTS_XML=""    # default: parm/ufs_mpas/constituents.xml
 #export UFS_STREAM_LIST_DIR=""     # dir with stream_list.atmosphere.{output,diag_phys,restart,da_state}
-#export UFS_MPAS_DO_POST=true      # mpassit/upp; off by default until UFS-MPAS writes the fields they need
+#export UFS_MPAS_DO_POST=false     # turn off mpassit/upp (on by default)
 # ------------------
 #
 export DO_CLEAN=true

@@ -52,7 +52,7 @@ warm_start`, `warm_start_filename`).
 | `UFS_STREAM_LIST_DIR` | unset (write all fields; `da_state` from `parm/ufs_mpas`) | `stream_list.atmosphere.{output,diag_phys,restart,da_state}` |
 | `UFS_FHZERO` | `HISTORY_INTERVAL` | bucket reset interval (h) |
 | `UFS_PIO_TYPENAME`, `UFS_PIO_NETCDF_FORMAT` | `PNETCDF`, `64BIT_DATA` | output I/O |
-| `UFS_MPAS_DO_POST` | `false` | allow mpassit/upp (see gaps) |
+| `UFS_MPAS_DO_POST` | `true` | run mpassit/upp (convective and hail diagnostics are placeholders for now) |
 | `UFS_DEBUG` | `false` | UFSATM/CCPP debug prints |
 | `UFS_LBC_FILE_LIST` | `false` | pass the hourly `lbc.*.nc` files to UFSATM as a list (`atmos_model_nml: lbc_filename = 'a.nc', 'b.nc', ...`) instead of concatenating them; needs a UFSATM whose `lbc_filename` accepts a list |
 
@@ -87,10 +87,11 @@ What `scripts/exrrfs_fcst.sh` does with `FCST_MODEL=ufs_mpas` (the UFS-MPAS bloc
   false. Without `DO_CYC` it also forces `DO_JEDI`/`DO_IODA` off and sets `MPASOUT_INTERVAL=none`.
 - **Warm-start tracers.** The `mpasout` tracers must match `constituents.xml`, so a cycle can only
   warm start from an `mpasout` written by UFS-MPAS (or a JEDI analysis made from one).
-- **Post is off by default.** `mpassit` aborts on any missing variable. UFS-MPAS history and
-  diag_phys files lack, among others, `xtime` (history), `zgrid`, `u10`/`v10`, `th2m`, `xland`,
-  `snow*`, `tslb`/`smois`/`sh2o`, `zs`/`dzs`, the max/mean diagnostics (UH, wind, reflectivity
-  max) and `swddir`/`swddni`/`swddif`/`olrtoa` (`fix/mpassit/*list`).
+- **Placeholder post fields.** UFS-MPAS writes every field in `fix/mpassit/*list`, but the MPAS
+  convective diagnostics (`updraft_helicity_*`, `w_velocity_*`, `wind02_*`, `wind_speed_10m_*`,
+  `u10m_mean`, `v10m_mean`) and `max_hail_diameter_*` are not computed yet and are 0. The UPP
+  fields made from them (updraft helicity, max vertical velocity, max 10 m wind, hail size) are
+  not meaningful until they are.
 - **f000 output.** `output_fh` always starts with 0, so history/diag files are written at f000 as
   well. This needs a UFSATM that writes requested output before the first step; older builds never
   match hour 0, and the unmatched 0 blocks all later output. The f000 diag file holds physics
