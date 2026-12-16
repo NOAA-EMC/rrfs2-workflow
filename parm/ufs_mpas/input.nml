@@ -98,6 +98,8 @@
   use_ufo      = .true.
   pre_rad      = .false.
   imp_physics  = 88
+  lthailaware  = .true.
+  lradar       = .true.
   pdfcld       = .false.
   fhswr        = ${radt_sec}.
   fhlwr        = ${radt_sec}.
