@@ -1,0 +1,13 @@
+start_year:              ${syear}
+start_month:             ${smonth}
+start_day:               ${sday}
+start_hour:              ${shour}
+start_minute:            0
+start_second:            0
+
+dt_atmos:                ${dt_atmos}
+nhours_fcst:             ${fcst_len_hrs_thiscyc}
+
+output_fh:               ${output_fh}
+restart_fh:              ${restart_fh}
+${mpasout_fh_line}
