@@ -22,7 +22,7 @@ if [[ "${myuser}" == "all" ]]; then
 else
   usrlen=${#myuser}
 fi
-outformat="%.10i %.7P %.7q %.8v %.${maxjoblength}j %.8T %.9M %.9l %.${usrlen}u %.8a %.5D %40R"
+outformat="%.10i %.7P %.7q %.8v %.${maxjoblength}j %.8T %.9M %.9l %.${usrlen}u %.15a %.5D %40R"
 if [[ -z $jobid ]]; then
   if [[ "${myuser}" == "all" ]]; then
     output=$(squeue -o "$outformat")

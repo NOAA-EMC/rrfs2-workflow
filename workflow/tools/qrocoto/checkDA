@@ -135,14 +135,14 @@ if os.path.exists(satinfo_file):
                     if sis in dcSatInfo:
                         dcSIS = dcSatInfo[sis]
                     else:
-                        dcSIS = {'channels': [], 'use_flag': [], 'error': [], 'error_cld': [], 'obserr_bound_max': [],
+                        dcSIS = {'channels': [], 'use_flag': [], 'error0': [], 'error1': [], 'obserr_bound_max': [],
                                  'var_b': [], 'var_pg': [], 'use_flag_clddet': [], 'icloud': [], 'iaerosol': [],
                                  }
                     #
                     dcSIS['channels'].append(fields[1])
                     dcSIS['use_flag'].append(fields[2])
-                    dcSIS['error'].append(fields[3])
-                    dcSIS['error_cld'].append(fields[4])
+                    dcSIS['error0'].append(fields[3])      # error
+                    dcSIS['error1'].append(fields[4])      # error_cld
                     dcSIS['obserr_bound_max'].append(fields[5])
                     dcSIS['var_b'].append(fields[6])
                     dcSIS['var_pg'].append(fields[7])
@@ -257,17 +257,24 @@ with open(yfile, 'r') as infile, open(yfile2, 'w') as outfile:
             if not use_obs:  # use_obs is determined after the above `if` and `elif`
                 # print("found a sat anchor, but the SIS is not in 'satinfo' or empty/corrupt 'satinfo'")
                 continue
-            if "_anchor_channels:" in line:
-                anchor_name = "channels"
-            elif "_anchor_use_flag_clddet:" in line:  # process _anchor_use_flag_clddet before _anchor_use_flag
-                anchor_name = "use_flag_clddet"
-            elif "_anchor_use_flag:" in line:
-                anchor_name = "use_flag"
-            elif "_anchor_error:" in line:
-                anchor_name = "error"
-            elif "_anchor_obserr_bound_max:" in line:
-                anchor_name = "obserr_bound_max"
-            mysis = line.split('&')[1].strip().split(' ', 1)[0].strip()[:-len(f'{anchor_name}_')]  # get the SIS id
+            # anchor line format: _anchor_<cat>: &<sis>_<cat> ...
+            match = re.match(r'\s*_anchor_(\w+):\s*&(\S+)', line)
+            anchor_name = None
+            mysis = None
+            if match:
+                anchor_name = match.group(1)
+                anchor_id = match.group(2)
+                if anchor_id.endswith(f"_{anchor_name}"):
+                    mysis = anchor_id[:-len(f"_{anchor_name}")]  # get the SIS id
+            # Keep the anchor (and its old multi-line values) untouched if it cannot be regenerated from satinfo,
+            # e.g., _anchor_cldamt_x0/x1, or a SIS that is not in satinfo
+            if mysis is None or mysis not in dcSatInfo or anchor_name not in dcSatInfo[mysis] \
+               or anchor_name in ("var_b", "var_pg", "icloud", "iaerosol"):
+                if not (anchor_name or "").startswith("cldamt_"):
+                    print(f"checkDA warning: keep this anchor as is, as it cannot be updated from satinfo:\n{line.rstrip()}", file=sys.stderr)
+                anchor_skip_old_values = False
+                buffer_zone.append(line)
+                continue
             nSpaces = len(line) - len(line.lstrip())
             spaces = " "*nSpaces
             pre_spaces = spaces + "    " #  add extra 4 spaces for anchor values
