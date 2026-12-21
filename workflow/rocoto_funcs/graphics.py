@@ -20,9 +20,11 @@ def graphics(xmlFile, expdir):
     # Task-specific EnVars beyond the task_common_vars
     dcTaskEnv = {
         'FCST_LEN_HRS_CYCLES': os.getenv('FCST_LEN_HRS_CYCLES', '03 03'),
+        'HISTORY_INTERVAL': os.getenv('HISTORY_INTERVAL', '1'),
         'TILE': '#tile#',
         'GRAPHICS_ZIP': os.getenv('GRAPHICS_ZIP', 'FALSE').upper(),
         'GRAPHICS_MODEL': os.getenv('GRAPHICS_MODEL', ''),
+        'GRAPHICS_IMAGE_LIST': os.getenv('GRAPHICS_IMAGE_LIST', 'regional_mpas_subset.yml'),
         'UPP_DOMAIN': os.getenv('UPP_DOMAIN', 'conus.'),
     }
     # dependencies
