@@ -19,7 +19,7 @@ for arg in "$@"; do
 done
 
 usrlen=${#myuser}
-outformat="%.10i %.7P %.7q %.8v %.${maxjoblength}j %.8T %.9M %.9l %.${usrlen}u %.8a %.5D %40R"
+outformat="%.10i %.7P %.7q %.8v %.${maxjoblength}j %.8T %.9M %.9l %.${usrlen}u %.15a %.5D %40R"
 if [[ -z $jobid ]]; then
   squeue -u $myuser -o "$outformat" -i $interval
 else
