@@ -44,7 +44,7 @@ if [[ ! -f "${FILES[0]}" ]]; then
 fi
 
 echo "Found VIIRS granules for CDATE=${PREV_CDATE}:"
-printf '  %s\n' "${FILES}"
+printf '  %s\n' "${FILES[@]}"
 
 #-----------------------------------------------------------------------
 # Run VIIRS AOD → IODA for this single DA cycle
@@ -53,7 +53,7 @@ printf '  %s\n' "${FILES}"
 OUTFILE="VIIRS_AOD_CONUS_${PDY}_${cyc}.nc"
 
 echo "Running VIIRS AOD → IODA:"
-echo "  Input files : ${FILES}"
+echo "  Input files : ${FILES[*]}"
 echo "  Output file : ${OUTFILE}"
 echo "  Thinning    : ${AOD_VIIRS_THIN}"
 echo "  Provider    : noaa"
