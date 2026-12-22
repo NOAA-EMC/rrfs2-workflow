@@ -89,6 +89,7 @@ def smart_cycledefs():
     if spinup:
         valid_str = " ".join(f"{i}" for i in spinup_hrs)
         dcCycledef['spinup'] = {'valid_hours': f'{valid_str}', "cycledef": f'{cycledef_spinup}'}
+        dcCycledef['viirs_spinup'] = {'valid_hours': '17 18 19 20 21 22', 'cycledef': f'{cycledef_spinup}'}
     #
     # if we don't do DA at cold start cycles, let's exclude cold_cycs
     do_jedi = os.getenv('DO_JEDI', 'FALSE').upper() == 'TRUE'

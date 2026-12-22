@@ -36,9 +36,9 @@ export PYTHONPATH="${PYIODALIB}:${PYTHONPATH}"
 AOD_DIR="${OBSPATH_VIIRS}/${PDY}"
 
 # granules matching current cycle hour
-FILES=$(ls "${AOD_DIR}"/JRR-AOD_v3r2_*_s"${PDY}${PREV_HOUR}"*.nc 2>/dev/null)
+FILES=( "${AOD_DIR}"/JRR-AOD_v3r2_*_s"${PDY}${PREV_HOUR}"*.nc )
 
-if [[ -z "${FILES}" ]]; then
+if [[ ! -f "${FILES[0]}" ]]; then
   echo "FATAL ERROR: no VIIRS AOD granules found for CDATE=${PREV_CDATE} in ${AOD_DIR}"
   err_exit
 fi
@@ -60,7 +60,7 @@ echo "  Provider    : noaa"
 echo "  Error method: nesdis"
 
 ./viirs_aod2ioda.py \
-  -i "${FILES}" \
+  -i "${FILES[@]}" \
   -o "${OUTFILE}" \
   --provider noaa \
   -n "${AOD_VIIRS_THIN}" \
